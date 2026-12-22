@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lean 4 Tactics Cheat Sheet</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171b26;
+      --border: #2a3142;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #7aa2f7;
+      --green: #9ece6a;
+      --yellow: #e0af68;
+      --red: #f7768e;
+      --code-bg: #11141c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      max-width: 1000px;
+      margin-inline: auto;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.75rem;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.5rem;
+    }
+    h2 {
+      font-size: 1.2rem;
+      margin-top: 2rem;
+      color: var(--yellow);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .card h3 {
+      margin: 0 0 0.4rem 0;
+      font-size: 1.05rem;
+      color: var(--green);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      background: #23293a;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--code-bg);
+      border-radius: 6px;
+    }
+    code {
+      padding: 0.12rem 0.35rem;
+      font-size: 0.88em;
+      color: var(--accent);
+    }
+    pre {
+      padding: 0.75rem 0.9rem;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      margin: 0.5rem 0 0 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #1d2230;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    tr:last-child td { border-bottom: none; }
+    ul { padding-left: 1.2rem; margin: 0.4rem 0; }
+    li { margin-bottom: 0.35rem; }
+    .warn { color: var(--red); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Lean 4 Tactics Cheat Sheet</h1>
+
+  <h2>1. The 5 Core Solvers</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>linarith</h3>
+      <span class="tag">Linear inequalities &amp; equations</span>
+      <p><strong>Mental model:</strong> Normalizes every hypothesis (and the negated goal) to <code>expr &lt; 0</code>, <code>expr ≤ 0</code>, or <code>expr = 0</code>. Replaces opaque chunks (<code>|1 - L|</code>, <code>a n</code>) with variables, then finds a non-negative linear combination where all variables cancel out.</p>
+      <ul>
+        <li><strong>Order-blind:</strong> Handles <code>a + b</code> vs <code>b + a</code> automatically.</li>
+        <li><strong>Limitation:</strong> Doesn't know <code>*</code>, <code>/</code>, <code>^</code>, or <code>|·|</code>.</li>
+      </ul>
+      <pre>linarith [h1, h2, h3]</pre>
+    </div>
+
+    <div class="card">
+      <h3>bound</h3>
+      <span class="tag">Structural inequalities (≤, &lt;)</span>
+      <p><strong>Mental model:</strong> Reasons <em>backwards</em> on the syntax tree. Looks at the outermost operation and breaks the goal into sufficient subgoals (e.g. <code>a * b ≤ c * d</code> → <code>0 ≤ a</code>, <code>a ≤ c</code>, <code>0 ≤ b</code>, <code>b ≤ d</code>).</p>
+      <ul>
+        <li><strong>Handles non-linear ops:</strong> <code>*</code>, <code>/</code>, <code>^</code>, <code>|·|</code>.</li>
+        <li><strong>Limitation:</strong> Expects LHS &amp; RHS to line up position-by-position; won't prove equalities (<code>=</code>).</li>
+      </ul>
+      <pre>have h : 0 ≤ x ^ 2 := by bound</pre>
+    </div>
+
+    <div class="card">
+      <h3>norm_num</h3>
+      <span class="tag">Concrete numbers</span>
+      <p><strong>Mental model:</strong> A calculator that produces Lean proof terms. Evaluates concrete numerical expressions (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>^</code>, <code>|·|</code>, <code>&lt;</code>, <code>≤</code>, <code>=</code>).</p>
+      <ul>
+        <li><strong>Contradictions:</strong> <code>norm_num at h</code> turns a false numerical inequality like <code>2 &lt; 1</code> into <code>False</code> and closes the goal.</li>
+        <li><strong>Limitation:</strong> Doesn't do symbolic algebra with variables.</li>
+      </ul>
+      <pre>norm_num</pre>
+    </div>
+
+    <div class="card">
+      <h3>ring_nf</h3>
+      <span class="tag">Symbolic ring algebra</span>
+      <p><strong>Mental model:</strong> Expands and regroups symbolic expressions using <code>+</code>, <code>-</code>, <code>*</code>, and <code>^</code> (by <code>ℕ</code>) into a canonical polynomial normal form.</p>
+      <ul>
+        <li><strong>Use with <code>norm_num</code>:</strong> <code>ring_nf</code> splits <code>(-1 : ℝ)^(2*N+1)</code> so <code>norm_num</code> can finish it.</li>
+        <li><strong>Limitation:</strong> Doesn't handle <code>/</code> or inequalities.</li>
+      </ul>
+      <pre>ring_nf; norm_num</pre>
+    </div>
+
+    <div class="card">
+      <h3>field_simp</h3>
+      <span class="tag">Clearing denominators (/, ⁻¹)</span>
+      <p><strong>Mental model:</strong> "Put everything over a common denominator" in a field (like <code>ℝ</code> or <code>ℚ</code>), clearing <code>/</code> and <code>⁻¹</code> so <code>ring_nf</code> or <code>linarith</code> can take over.</p>
+      <ul>
+        <li><strong>Requirement:</strong> Needs to know denominators are <code>≠ 0</code>.</li>
+      </ul>
+      <pre>field_simp; ring_nf</pre>
+    </div>
+  </div>
+
+  <h2>2. Quick Comparison</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tactic</th>
+        <th>Knows about</th>
+        <th>Goals</th>
+        <th>Best used when…</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>linarith</code></td>
+        <td><code>+</code>, <code>-</code>, const <code>*</code>, <code>=</code>, <code>≤</code>, <code>&lt;</code></td>
+        <td><code>≤</code>, <code>&lt;</code>, <code>=</code>, <code>False</code></td>
+        <td>Chaining linear inequalities/equations together</td>
+      </tr>
+      <tr>
+        <td><code>bound</code></td>
+        <td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>^</code>, <code>|·|</code></td>
+        <td><code>≤</code>, <code>&lt;</code></td>
+        <td>LHS &amp; RHS have matching structure</td>
+      </tr>
+      <tr>
+        <td><code>norm_num</code></td>
+        <td>Concrete numbers &amp; arithmetic</td>
+        <td><code>=</code>, <code>≠</code>, <code>≤</code>, <code>&lt;</code>, <code>False</code></td>
+        <td>Simplifying/evaluating numbers</td>
+      </tr>
+      <tr>
+        <td><code>ring_nf</code></td>
+        <td><code>+</code>, <code>-</code>, <code>*</code>, <code>^</code> (symbolic)</td>
+        <td><code>=</code> (or inside exprs)</td>
+        <td>Expanding/regrouping algebra with variables</td>
+      </tr>
+      <tr>
+        <td><code>field_simp</code></td>
+        <td><code>/</code>, <code>⁻¹</code> (with <code>≠ 0</code>)</td>
+        <td><code>=</code>, <code>≤</code>, <code>&lt;</code></td>
+        <td>Clearing fractions before <code>ring_nf</code> / <code>linarith</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>3. Ring vs. Field</h2>
+  <div class="card">
+    <ul>
+      <li><strong>Ring:</strong> Has <code>+</code>, <code>-</code>, <code>*</code> (e.g. <code>ℤ</code>, polynomials). You can add, subtract, and multiply, but not necessarily divide.</li>
+      <li><strong>Field:</strong> A commutative ring where every non-zero element has a multiplicative inverse (<code>x⁻¹</code>), giving you division <code>/</code> (e.g. <code>ℚ</code>, <code>ℝ</code>, <code>ℂ</code>), plus <code>1 ≠ 0</code>.</li>
+    </ul>
+  </div>
+
+  <h2>4. Common Gotchas</h2>
+  <div class="card">
+    <ul>
+      <li><span class="warn">Default number types:</span> Bare <code>2</code> defaults to <code>ℕ</code>; bare <code>-1</code> defaults to <code>ℤ</code>. If a rewrite or <code>|·|</code> fails, annotate as <code>(2 : ℝ)</code> or <code>(-1 : ℝ)</code>.</li>
+      <li><span class="warn"><code>|a - b|</code> vs <code>|b - a|</code> in <code>linarith</code>:</span> <code>linarith</code> treats them as unrelated variables. Equate them first (e.g. via <code>abs_sub_comm</code> or <code>abs_neg</code> + <code>ring_nf</code>).</li>
+      <li><span class="warn">Inspecting proof terms:</span> Wrap a tactic in <code>show_term ...</code> or put <code>#print my_theorem</code> below a theorem to see the underlying proof term.</li>
+    </ul>
+  </div>
+</body>
+</html>
